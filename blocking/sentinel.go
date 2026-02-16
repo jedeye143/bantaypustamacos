@@ -5,7 +5,6 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -63,10 +62,12 @@ func getAllRunningProcesses() string {
 	if runtime.GOOS == "windows" {
 		// Get all task names in one go for maximum performance
 		cmd = exec.Command("tasklist", "/NH", "/FO", "CSV")
-		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		setProcAttrs(cmd)
 	} else {
 		// Linux/macOS
-		cmd = exec.Command("ps", "-A", "-o", "comm=")
+		// Use "command" to capture full arguments/path for accurate matching
+		// "comm" only gives the short name (e.g. "firefox" vs "Tor Browser")
+		cmd = exec.Command("ps", "-A", "-o", "command=")
 	}
 
 	output, err := cmd.Output()
@@ -84,7 +85,7 @@ func killProcess(name string) {
 		// Use /IM to kill all instances of the process name
 		// We use a wildcard to catch both "App" and "App.exe"
 		cmd = exec.Command("taskkill", "/F", "/T", "/IM", name+"*")
-		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+		setProcAttrs(cmd)
 	} else {
 		// Linux/macOS: Using pkill for robust name matching
 		cmd = exec.Command("pkill", "-9", "-f", name)

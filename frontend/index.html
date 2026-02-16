@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bantay Pusta</title>
+    <style>
+        :root {
+            --bg-dark: #18181b;
+            /* Zinc 900 */
+            --accent: #10b981;
+            /* Emerald 500 */
+            --text-white: #ffffff;
+            --text-gray: #a1a1aa;
+            /* Zinc 400 */
+            --input-bg: #27272a;
+            /* Zinc 800 */
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-white);
+            min-height: 100vh;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            overflow-y: auto;
+        }
+
+        .window-container {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            padding: 40px 30px 60px 30px;
+            max-width: 450px;
+            margin: 0 auto;
+        }
+
+        /* --- LOGIN VIEW --- */
+        .logo-container {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .logo-text {
+            color: var(--accent);
+            font-size: 32px;
+            font-weight: 800;
+            letter-spacing: -1px;
+        }
+
+        .subtitle {
+            color: var(--text-white);
+            font-size: 14px;
+            margin-top: 8px;
+        }
+
+        .form-label {
+            color: var(--text-gray);
+            font-size: 10px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        input {
+            width: 100%;
+            background: var(--input-bg);
+            border: 1px solid transparent;
+            border-radius: 6px;
+            padding: 12px;
+            color: white;
+            font-size: 15px;
+            transition: all 0.2s;
+        }
+
+        input:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+
+        .btn-primary {
+            background-color: var(--accent);
+            color: var(--bg-dark);
+            border: none;
+            border-radius: 6px;
+            padding: 14px;
+            font-weight: 700;
+            width: 100%;
+            cursor: pointer;
+            margin-top: 10px;
+            transition: opacity 0.2s;
+        }
+
+        .btn-primary:hover {
+            opacity: 0.9;
+        }
+
+        .social-divider {
+            text-align: center;
+            margin: 30px 0;
+            position: relative;
+        }
+
+        .social-divider span {
+            background: var(--bg-dark);
+            padding: 0 10px;
+            color: var(--text-gray);
+            font-size: 10px;
+            font-weight: 700;
+        }
+
+        .social-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .btn-social {
+            background: var(--input-bg);
+            border: 1px solid #3f3f46;
+            color: white;
+            padding: 12px;
+            border-radius: 6px;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* --- DASHBOARD VIEW --- */
+        .dashboard {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .status-card {
+            background: var(--input-bg);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .badge {
+            background: var(--accent);
+            color: var(--bg-dark);
+            padding: 4px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 800;
+        }
+
+        .sites-container {
+            flex: 1;
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 20px;
+        }
+
+        .site-item {
+            padding: 8px 12px;
+            border-bottom: 1px solid #27272a;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+        }
+
+        .btn-sync {
+            margin-bottom: 10px;
+        }
+
+        .btn-logout {
+            background: #ef4444;
+            color: white;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* --- MODAL --- */
+        #blockModal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 20px;
+        }
+
+        .modal-content {
+            background: white;
+            color: black;
+            border-radius: 16px;
+            padding: 30px;
+            max-width: 600px;
+            width: 100%;
+        }
+
+        .modal-title {
+            color: #dc2626;
+            font-size: 24px;
+            font-weight: 800;
+            margin-bottom: 10px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="window-container">
+        <!-- LOGIN VIEW -->
+        <div id="loginView">
+            <div class="logo-container">
+                <div class="logo-text">Bantay Pusta</div>
+                <div class="subtitle">Sign in to your account</div>
+            </div>
+
+            <form id="loginForm">
+                <div class="input-group">
+                    <div class="form-label">Email</div>
+                    <input type="email" id="email" required placeholder="name@example.com">
+                </div>
+                <div class="input-group">
+                    <div class="form-label">Password</div>
+                    <input type="password" id="password" required placeholder="••••••••">
+                </div>
+                <button type="submit" id="loginBtn" class="btn-primary">Sign In with Email</button>
+            </form>
+
+            <div class="social-divider">
+                <span>OR CONTINUE WITH</span>
+            </div>
+
+            <div class="social-row">
+                <button onclick="socialLogin('google')" class="btn-social">G</button>
+                <button onclick="socialLogin('facebook')" class="btn-social">f</button>
+            </div>
+
+            <div id="loginError" style="color: #ef4444; font-size: 12px; text-align: center; margin-top: 20px;"
+                class="hidden"></div>
+        </div>
+
+        <!-- DASHBOARD VIEW -->
+        <div id="dashboardView" class="hidden dashboard">
+            <div class="logo-container">
+                <div class="logo-text" id="userName" style="font-size: 24px;">Resident User</div>
+                <div class="subtitle" style="color: var(--accent);">Protection Active 🛡️</div>
+            </div>
+
+            <div class="status-card">
+                <div class="status-row">
+                    <span style="color: var(--text-gray); font-size: 12px;">STATUS</span>
+                    <span class="badge">PROTECTED</span>
+                </div>
+                <div class="status-row">
+                    <span style="color: var(--text-gray); font-size: 12px;">BLOCKED SITES</span>
+                    <strong id="blockedCount" style="font-size: 20px;">0</strong>
+                </div>
+            </div>
+
+            <div id="healthStatus" class="hidden"
+                style="padding: 12px; border-radius: 8px; font-size: 13px; margin-bottom: 15px; text-align: center; border: 1px solid rgba(255,255,255,0.1);">
+                Status Check...
+            </div>
+
+            <button onclick="checkHealth()" id="healthBtn"
+                style="margin-bottom: 20px; background: rgba(255,255,255,0.05); color: var(--text-gray); border: 1px solid rgba(255,255,255,0.1);"
+                class="btn-primary">
+                🔍 Check Protection Health
+            </button>
+
+            <div class="form-label">ACTIVE BLOCKLIST</div>
+            <div class="sites-container" id="sitesList"></div>
+
+            <button onclick="syncProtection()" id="syncBtn" class="btn-primary btn-sync">Sync Protection</button>
+            <button onclick="logout()" class="btn-primary btn-logout">Logout</button>
+        </div>
+    </div>
+
+    <!-- BLOCK MODAL -->
+    <div id="blockModal" class="hidden">
+        <div class="modal-content">
+            <div class="modal-title">ACCESS DENIED</div>
+            <p style="font-weight: 700;">This website is blocked to protect your recovery.</p>
+            <div style="background: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0; font-family: monospace;"
+                id="blockedDomain">domain.com</div>
+            <div style="font-size: 13px; color: #4b5563;">
+                <p style="color: #2563eb; font-weight: 700; margin-bottom: 10px;">💡 Recovery Guidance</p>
+                <p>• Pause: Take 5 slow, deep breaths.</p>
+                <p>• Connect: Call a trusted friend now.</p>
+                <p>• Move: Step away from the screen.</p>
+            </div>
+            <button onclick="hideBlockNotification()" class="btn-primary" style="margin-top: 25px;">I Agree to Stay
+                Safe</button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            checkStatus();
+            if (window.runtime) {
+                window.runtime.EventsOn('site-blocked', (domain) => {
+                    document.getElementById('blockedDomain').textContent = domain;
+                    document.getElementById('blockModal').classList.remove('hidden');
+                });
+                window.runtime.EventsOn('logged-in', () => {
+                    checkStatus();
+                });
+                window.runtime.EventsOn('logged-out', () => {
+                    showLogin();
+                });
+            }
+        });
+
+        async function checkStatus() {
+            const btn = document.getElementById('loginBtn');
+            const originalText = btn.textContent;
+
+            try {
+                btn.textContent = 'Checking protection status...';
+                const status = await window.go.main.App.GetStatus();
+                if (status.loggedIn) {
+                    showDashboard(status);
+                } else {
+                    showLogin();
+                }
+            } catch (err) {
+                showLogin();
+            } finally {
+                btn.textContent = originalText;
+            }
+        }
+
+        function showLogin() {
+            document.getElementById('loginView').classList.remove('hidden');
+            document.getElementById('dashboardView').classList.add('hidden');
+        }
+
+        function showDashboard(status) {
+            document.getElementById('loginView').classList.add('hidden');
+            document.getElementById('dashboardView').classList.remove('hidden');
+            document.getElementById('userName').textContent = status.userName || "Resident User";
+            document.getElementById('blockedCount').textContent = status.blockedCount;
+            document.getElementById('sitesList').innerHTML = status.blockedSites.map(s =>
+                `<div class="site-item">�️&nbsp; ${s}</div>`
+            ).join('');
+        }
+
+        async function socialLogin(provider) {
+            const btn = document.getElementById('loginBtn');
+            const err = document.getElementById('loginError');
+
+            // Show waiting state
+            btn.disabled = true;
+            btn.textContent = 'Waiting for Social Login...';
+            btn.style.opacity = '0.7';
+            err.classList.add('hidden');
+
+            await window.go.main.App.StartSocialLogin();
+        }
+
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('loginBtn');
+            const err = document.getElementById('loginError');
+
+            // Start Loading state
+            btn.disabled = true;
+            btn.textContent = 'Authenticating...';
+            btn.style.opacity = '0.7';
+            err.classList.add('hidden');
+
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                const res = await window.go.main.App.Login(email, password);
+                if (res.success) {
+                    checkStatus();
+                } else {
+                    err.textContent = res.error;
+                    err.classList.remove('hidden');
+                }
+            } catch (error) {
+                err.textContent = "An unexpected error occurred.";
+                err.classList.remove('hidden');
+            } finally {
+                // Reset state
+                btn.disabled = false;
+                btn.textContent = 'Sign In with Email';
+                btn.style.opacity = '1';
+            }
+        });
+
+        async function syncProtection() { await window.go.main.App.SyncProtection(); checkStatus(); }
+        async function logout() { await window.go.main.App.Logout(); showLogin(); }
+        function hideBlockNotification() { document.getElementById('blockModal').classList.add('hidden'); }
+
+        async function checkHealth() {
+            const hDiv = document.getElementById('healthStatus');
+            const hBtn = document.getElementById('healthBtn');
+            hDiv.classList.remove('hidden');
+            hDiv.textContent = "Checking system health...";
+            hBtn.disabled = true;
+
+            try {
+                const res = await window.go.main.App.CheckBlocking();
+                if (res.success) {
+                    if (res.isBlocked) {
+                        hDiv.innerHTML = `✅ <b>System Block ACTIVE</b><br><small>OS is blocking ${res.domain}. If Safari bypasses, check Privacy Settings.</small>`;
+                        hDiv.style.color = "#4ade80";
+                    } else {
+                        hDiv.innerHTML = `❌ <b>System Block INACTIVE</b><br><small>Blocking failed. Try Syncing Protection.</small>`;
+                        hDiv.style.color = "#f87171";
+                    }
+                }
+            } catch (err) { } finally { hBtn.disabled = false; }
+        }
+    </script>
+</body>
+
+</html>

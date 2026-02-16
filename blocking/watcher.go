@@ -9,14 +9,14 @@ import (
 )
 
 var (
-	watcher          *fsnotify.Watcher
-	watchingStopped  chan bool
-	suppressNext     bool
+	watcher         *fsnotify.Watcher
+	watchingStopped chan bool
+	suppressUntil   time.Time
 )
 
-// SuppressWatcher temporarily silences the hosts watcher
-func SuppressWatcher(suppress bool) {
-	suppressNext = suppress
+// SuppressWatcher temporarily silences the hosts watcher for a few seconds
+func SuppressWatcher(duration time.Duration) {
+	suppressUntil = time.Now().Add(duration)
 }
 
 // StartHostsWatcher monitors the hosts file for manual changes and restores blocking immediately
@@ -44,18 +44,17 @@ func StartHostsWatcher(getCurrentSites func() []string) {
 					return
 				}
 				// Check if we should ignore this event (triggered by app)
-				if suppressNext {
-					suppressNext = false // Reset
+				if time.Now().Before(suppressUntil) {
 					continue
 				}
 
 				// Check if the modified file is the hosts file
 				if event.Name == hostsPath && (event.Op&fsnotify.Write == fsnotify.Write || event.Op&fsnotify.Create == fsnotify.Create) {
 					log.Printf("Detection: Hosts file modified manually! Restoring blocking...")
-					
+
 					// Small debounce to allow the editor to finish saving
 					time.Sleep(500 * time.Millisecond)
-					
+
 					sites := getCurrentSites()
 					if len(sites) > 0 {
 						if err := UpdateHostsFile(sites); err != nil {

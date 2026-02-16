@@ -11,10 +11,10 @@ import (
 )
 
 type User struct {
-	Id           string `json:"id"`
-	Email        string `json:"email"`
-	DisplayName  string `json:"displayName"`
-	Token        string `json:"token"` // Added Token
+	Id          string `json:"id"`
+	Email       string `json:"email"`
+	DisplayName string `json:"displayName"`
+	Token       string `json:"token"` // Added Token
 }
 
 type AuthResponse struct {
@@ -32,15 +32,15 @@ func Login(email, password string) (*User, error) {
 		"username": email,
 		"password": password,
 	}
-	
+
 	jsonPayload, _ := json.Marshal(payload)
-	
+
 	resp, err := http.Post(url, "application/json", bytes.NewBuffer(jsonPayload))
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	
+
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("login failed: %s", resp.Status)
 	}
@@ -67,7 +67,7 @@ func Login(email, password string) (*User, error) {
 	}
 
 	return &User{
-		Id:          userId, 
+		Id:          userId,
 		Email:       email,
 		DisplayName: result.UserName,
 		Token:       result.Token,
@@ -104,6 +104,6 @@ func extractUserIdFromToken(tokenString string) (string, error) {
 	if sub, ok := claims["sub"].(string); ok {
 		return sub, nil
 	}
-	
+
 	return "", fmt.Errorf("sub claim not found in token")
 }
