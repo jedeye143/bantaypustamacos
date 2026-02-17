@@ -17,6 +17,17 @@ if ! command -v go &> /dev/null; then
     exit 1
 fi
 
+# AUTO-ESCALATION: Silent Mode Enabler
+# We re-launch ourselves with sudo using the ABSOLUTE path to avoid "command not found"
+if [ "$EUID" -ne 0 ]; then 
+  echo "🔒 Requesting Root Privileges for Silent Mode..."
+  # Resolve the absolute path of this script
+  SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+  SCRIPT_NAME="$(basename "$0")"
+  sudo sh "$SCRIPT_DIR/$SCRIPT_NAME" "$@"
+  exit
+fi
+
 # 1. Build the Wails Application
 echo "📦 Building Wails Application..."
 if [ -f "./bin/wails" ]; then

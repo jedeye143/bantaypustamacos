@@ -327,7 +327,8 @@
         document.addEventListener('DOMContentLoaded', () => {
             checkStatus();
             if (window.runtime) {
-                window.runtime.EventsOn('site-blocked', (domain) => {
+                // Enterprise V30: Listen for "site_blocked" from Backend
+                window.runtime.EventsOn('site_blocked', (domain) => {
                     document.getElementById('blockedDomain').textContent = domain;
                     document.getElementById('blockModal').classList.remove('hidden');
                 });

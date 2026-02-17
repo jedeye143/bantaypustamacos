@@ -1,98 +1,110 @@
 package blocking
 
 import (
+	"bufio"
 	"log"
-	"os/exec"
-	"runtime"
+	"net"
+	"net/http"
 	"strings"
 	"time"
 )
 
-// Enterprise Blacklist: Apps that can be used to bypass blocking
-var bypassApps = []string{
-	// VPNs
-	"NordVPN", "ExpressVPN", "ProtonVPN", "Surfshark", "TunnelBear", "Windscribe",
-	"HotspotShield", "CyberGhost", "OpenVPN", "WireGuard", "Mullvad", "Tailscale",
-	// Bypassing Browsers
-	"Tor Browser", "tor.exe", "tora.exe", "Brave", "Opera", "DuckDuckGo",
-	// Technical Tools
-	"Wireshark", "Fiddler", "Charles", "Proxifier",
-}
+// StartSentinel starts a local proxy server that intercepts blocked traffic
+// and triggers the provided callback (e.g., Wails Event) before terminating the connection.
+func StartSentinel(stopChan <-chan bool, onBlock func(string)) {
+	// Port 9999 for PAC Proxy
+	// Port 443 for DNS Honey-Pot (Requires Root)
+	ports := []string{"9999", "443"}
 
-// StartSentinel monitors the system for forbidden processes and kills them.
-// This is an "Enterprise Grade" persistence feature mimicking Gamban's behavior.
-func StartSentinel(stop chan bool) {
-	log.Println("Sentinel: Activation - Monitoring for bypass attempts...")
-	
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-stop:
-			log.Println("Sentinel: Deactivated.")
-			return
-		case <-ticker.C:
-			checkAndKillForbiddenApps()
-		}
+	for _, p := range ports {
+		go startListener(p, stopChan, onBlock)
 	}
+
+	// Block here waiting for stop signal so the function doesn't exit immediately
+	<-stopChan
+	log.Println("Sentinel: Master shutdown signal received.")
 }
 
-func checkAndKillForbiddenApps() {
-	// 1. Get the full process list ONCE to avoid system stutter or flickering
-	allRunningProcesses := getAllRunningProcesses()
-	if allRunningProcesses == "" {
+func startListener(port string, stopChan <-chan bool, onBlock func(string)) {
+	addr := "127.0.0.1:" + port
+	log.Printf("🛡️ Sentinel Listener: Starting trap on %s", addr)
+
+	l, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Printf("⚠️ Sentinel Warning: Could not listen on %s (Requires Root for ports < 1024): %v", addr, err)
 		return
 	}
+	defer l.Close()
 
-	// 2. Check each forbidden app against the single snapshot
-	for _, appName := range bypassApps {
-		lowerAppName := strings.ToLower(appName)
-		if strings.Contains(allRunningProcesses, lowerAppName) {
-			log.Printf("Sentinel: SECURITY THREAT DETECTED. Killing forbidden app: %s", appName)
-			killProcess(appName)
-			// Small delay after a kill to let OS breathe
-			time.Sleep(100 * time.Millisecond)
+	// Watch for stop signal in a separate routine for this listener
+	go func() {
+		<-stopChan
+		l.Close()
+	}()
+
+	for {
+		conn, err := l.Accept()
+		if err != nil {
+			// Check if we are stopping
+			select {
+			case <-stopChan:
+				return
+			default:
+				continue
+			}
+		}
+		go handleTrapConnection(conn, onBlock)
+	}
+}
+
+func handleTrapConnection(conn net.Conn, onBlock func(string)) {
+	defer conn.Close()
+
+	// Read first few bytes to peek at the Host
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	reader := bufio.NewReader(conn)
+	req, err := http.ReadRequest(reader)
+
+	target := ""
+	if err == nil {
+		target = req.Host
+		// Strip port if present
+		if strings.Contains(target, ":") {
+			parts := strings.Split(target, ":")
+			target = parts[0]
 		}
 	}
+
+	// ENTERPRISE V31: Smart Filter (Only trigger if it's a REAL gambling site)
+	// Prevent false positives from Safari background checks
+	if target != "" && isGamblingSite(target) {
+		log.Printf("🚫 SENTINEL DETECTED: %s", target)
+		if onBlock != nil {
+			onBlock(target)
+		}
+	}
+
+	// Just close it (whether gambling or not, we drop the connection)
 }
 
-func getAllRunningProcesses() string {
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		// Get all task names in one go for maximum performance
-		cmd = exec.Command("tasklist", "/NH", "/FO", "CSV")
-		setProcAttrs(cmd)
-	} else {
-		// Linux/macOS
-		// Use "command" to capture full arguments/path for accurate matching
-		// "comm" only gives the short name (e.g. "firefox" vs "Tor Browser")
-		cmd = exec.Command("ps", "-A", "-o", "command=")
+// isGamblingSite checks if the domain matches known gambling patterns
+func isGamblingSite(domain string) bool {
+	domain = strings.ToLower(domain)
+	// Strip www. prefix
+	domain = strings.TrimPrefix(domain, "www.")
+
+	// Known gambling keywords
+	gamblingKeywords := []string{
+		"1xbet", "1xlite", "1x-bet",
+		"playtime", "20bet", "20bets", "22bet",
+		"bet", "casino", "poker", "gambl",
 	}
 
-	output, err := cmd.Output()
-	if err != nil {
-		log.Printf("Sentinel: Failed to get process list: %v", err)
-		return ""
+	for _, keyword := range gamblingKeywords {
+		if strings.Contains(domain, keyword) {
+			return true
+		}
 	}
 
-	return strings.ToLower(string(output))
-}
-
-func killProcess(name string) {
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		// Use /IM to kill all instances of the process name
-		// We use a wildcard to catch both "App" and "App.exe"
-		cmd = exec.Command("taskkill", "/F", "/T", "/IM", name+"*")
-		setProcAttrs(cmd)
-	} else {
-		// Linux/macOS: Using pkill for robust name matching
-		cmd = exec.Command("pkill", "-9", "-f", name)
-	}
-	
-	err := cmd.Run()
-	if err != nil {
-		log.Printf("Sentinel: Failed to kill %s: %v", name, err)
-	}
+	return false
 }

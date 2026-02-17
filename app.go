@@ -150,17 +150,20 @@ func (a *App) Login(email, password string) map[string]interface{} {
 	a.currentUser = &userData // Set in-memory session
 	saveUserJson(userData)
 
-	// Step 7: Restart protection services
+	// Step 7: Restart protection services ASYNC to avoid UI hang
 	if stopLoopChan != nil {
 		safeClose(stopLoopChan)
 	}
 	stopLoopChan = make(chan bool)
 
-	// Force the FIRST sync to ensure hosts file is healthy
-	syncWithApiWails(a, true)
-
-	go a.startProtectionServicesWails(stopLoopChan)
-	go a.serviceLoopWails(stopLoopChan)
+	// Process heavy lifting in background so UI can transition
+	go func() {
+		// Small delay to let UI finish transition
+		time.Sleep(2 * time.Second)
+		syncWithApiWails(a, true)
+		go a.startProtectionServicesWails(stopLoopChan)
+		go a.serviceLoopWails(stopLoopChan)
+	}()
 
 	return map[string]interface{}{
 		"success": true,
@@ -198,8 +201,13 @@ func (a *App) StartSocialLogin() {
 							close(stopLoopChan)
 						}
 						stopLoopChan = make(chan bool)
-						go a.startProtectionServicesWails(stopLoopChan)
-						go a.serviceLoopWails(stopLoopChan)
+
+						// Async start to prevent network hiccup from freezing UI
+						go func() {
+							time.Sleep(2 * time.Second)
+							a.startProtectionServicesWails(stopLoopChan)
+							a.serviceLoopWails(stopLoopChan)
+						}()
 
 						// Tell Frontend to refresh
 						runtime.EventsEmit(a.ctx, "logged-in")
@@ -220,6 +228,7 @@ func (a *App) Logout() {
 	}
 
 	blocking.StopHostsWatcher()
+	blocking.ProtectionActive = false
 	blocking.ClearBlocking()
 	blocking.CleanupBrowserPolicies()
 
@@ -277,7 +286,19 @@ func (a *App) startProtectionServicesWails(stop chan bool) {
 	blocking.StartHostsWatcher(func() []string {
 		return blockedSites
 	})
-	go blocking.StartSentinel(stop)
+
+	// ENTERPRISE V30: Wails-based Block Notification
+	// When Sentinel blocks a site, we tell the Frontend to show the "Blocked" screen
+	go blocking.StartSentinel(stop, func(domain string) {
+		log.Printf("🚫 BLOCKED: %s. Triggering Wails Popup...", domain)
+		if a.ctx != nil {
+			runtime.EventsEmit(a.ctx, "site_blocked", domain)
+			runtime.WindowShow(a.ctx)
+			runtime.WindowSetAlwaysOnTop(a.ctx, true)
+			// Reset AlwaysOnTop after a few seconds so user can switch away if needed
+			// (Optional, but good UX)
+		}
+	})
 }
 
 func (a *App) serviceLoopWails(stop chan bool) {

@@ -22,36 +22,36 @@ func StartWebUI() {
 	http.HandleFunc("/logout", handleLogout)
 	http.HandleFunc("/status", handleStatus)
 	http.HandleFunc("/sync", handleSync)
-	
+
 	port := "8765"
 	url := fmt.Sprintf("http://localhost:%s", port)
-	
+
 	log.Printf("Starting Web UI on %s", url)
-	
+
 	// Open browser
 	go func() {
 		time.Sleep(500 * time.Millisecond)
 		openBrowserURL(url)
 	}()
-	
+
 	// Start background services
 	if stopLoopChan != nil {
 		close(stopLoopChan)
 	}
 	stopLoopChan = make(chan bool)
-	
+
 	cfg := loadConfig()
 	if cfg.UserId != "" {
 		go startProtectionServicesWeb(stopLoopChan)
 		go serviceLoopWeb(stopLoopChan)
 	}
-	
+
 	log.Fatal(http.ListenAndServe(":"+port, nil))
 }
 
 func handleHome(w http.ResponseWriter, r *http.Request) {
 	cfg := loadConfig()
-	
+
 	tmpl := `
 <!DOCTYPE html>
 <html>
@@ -224,13 +224,13 @@ func handleHome(w http.ResponseWriter, r *http.Request) {
 </body>
 </html>
 `
-	
+
 	data := map[string]interface{}{
 		"LoggedIn":     cfg.UserId != "",
 		"BlockedSites": blockedSites,
 		"BlockedCount": len(blockedSites),
 	}
-	
+
 	t := template.Must(template.New("home").Parse(tmpl))
 	t.Execute(w, data)
 }
@@ -240,28 +240,28 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	
+
 	email := r.FormValue("email")
 	password := r.FormValue("password")
-	
+
 	// Step 1: Authenticate
 	user, err := auth.Login(email, password)
 	if err != nil {
 		renderError(w, fmt.Sprintf("Authentication failed: %v", err))
 		return
 	}
-	
+
 	// Step 2: Verify subscription
 	sub, err := device.CheckSubscription(user.Token, user.Id)
 	if err != nil || sub == nil || !sub.HasActiveSubscription {
 		renderError(w, "Subscription expired or invalid.")
 		return
 	}
-	
+
 	// Step 3: Check device registration
 	mid := getMachineId()
 	isRegistered, _ := device.IsDeviceRegistered(user.Token, mid)
-	
+
 	if !isRegistered {
 		// Step 4: Check device limit
 		limit, _ := device.CheckDeviceLimit(user.Token)
@@ -269,16 +269,16 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 			renderError(w, "Device limit reached.")
 			return
 		}
-		
+
 		// Step 5: Auto-register device
 		device.AddDevice(user.Token, mid, "1.0.0")
 	}
-	
+
 	// Step 6: Save config and user data
 	cfg := loadConfig()
 	cfg.UserId = user.Id
 	saveConfig(cfg)
-	
+
 	userData := UserInfo{
 		UserId:      user.Id,
 		Email:       user.Email,
@@ -286,7 +286,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		Token:       user.Token,
 	}
 	saveUserJson(userData)
-	
+
 	// Step 7: Start protection services
 	if stopLoopChan != nil {
 		close(stopLoopChan)
@@ -294,7 +294,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 	stopLoopChan = make(chan bool)
 	go startProtectionServicesWeb(stopLoopChan)
 	go serviceLoopWeb(stopLoopChan)
-	
+
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -306,13 +306,13 @@ func handleLogout(w http.ResponseWriter, r *http.Request) {
 	blocking.StopHostsWatcher()
 	blocking.ClearBlocking()
 	blocking.CleanupBrowserPolicies()
-	
+
 	blockedSites = []string{}
 	cfg := loadConfig()
 	cfg.UserId = ""
 	saveConfig(cfg)
 	os.Remove(userPath)
-	
+
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -372,7 +372,9 @@ func startProtectionServicesWeb(stop chan bool) {
 	blocking.StartHostsWatcher(func() []string {
 		return blockedSites
 	})
-	go blocking.StartSentinel(stop)
+	go blocking.StartSentinel(stop, func(domain string) {
+		log.Printf("WEB UI SENTINEL: Blocked %s", domain)
+	})
 	syncWithApiWeb()
 }
 
@@ -380,7 +382,7 @@ func serviceLoopWeb(stop chan bool) {
 	cfg := loadConfig()
 	ticker := time.NewTicker(MainLoopDelay)
 	lastApiSync := time.Time{}
-	
+
 	for {
 		select {
 		case <-stop:
@@ -406,7 +408,7 @@ func syncWithApiWeb() {
 	userDataBytes, _ := os.ReadFile(userPath)
 	var u UserInfo
 	json.Unmarshal(userDataBytes, &u)
-	
+
 	if u.Token != "" {
 		sub, err := device.CheckSubscription(u.Token, u.UserId)
 		if err == nil && sub != nil && !sub.HasActiveSubscription {
@@ -414,22 +416,22 @@ func syncWithApiWeb() {
 			return
 		}
 	}
-	
+
 	newBlocks, err := fetchBlockedSites(cfg)
 	if err != nil {
 		log.Printf("Sync error: %v", err)
 		return
 	}
-	
+
 	vpnBypassers := []string{
 		"nordvpn.com", "expressvpn.com", "protonvpn.com", "surfshark.com",
 		"tunnelbear.com", "windscribe.com", "mullvad.net",
 	}
 	newBlocks = append(newBlocks, vpnBypassers...)
-	
+
 	blockedSites = newBlocks
 	blocking.UpdateHostsFile(blockedSites)
 	blocking.ApplyBrowserPolicies()
-	
+
 	log.Printf("Synced %d sites", len(blockedSites))
 }

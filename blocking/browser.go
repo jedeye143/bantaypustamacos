@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"time"
 )
 
 // ApplyBrowserPolicies disables DNS over HTTPS to ensure hosts file is respected
@@ -44,42 +45,90 @@ func applyMacPolicies() error {
 	}
 
 	// Disable System-Wide "Limit IP Address Tracking" (Proxy Bypass)
-	// This hits the Ethernet/Wi-Fi adapters directly
-	interfaces, _ := exec.Command("networksetup", "-listallnetworkservices").Output()
-	for _, dev := range strings.Split(string(interfaces), "\n") {
-		cleanDev := strings.TrimSpace(dev)
-		if cleanDev != "" && !strings.Contains(cleanDev, "*") {
-			// Disable bypass mechanisms
-			exec.Command("networksetup", "-settrackerblocking", cleanDev, "off").Run()
+	// AND Enforce DNS on ALL interfaces recursively
+	HardenedInterfaces()
 
-			// ENFORCE NETWORK FILTER: Set DNS to Cloudflare Family (Blocks Gambling/Malware)
-			// This works even if the hosts file is bypassed!
-			log.Printf("Network Hardening: Enforcing DNS Filter on %s", cleanDev)
-			exec.Command("networksetup", "-setdnsservers", cleanDev, "1.1.1.3", "1.0.0.3", "2606:4700:4700::1113").Run()
-		}
-	}
-
-	// Safari Hardening: Disable "Hide IP Address" (Privacy Relay)
-	// This forces Safari to use the system hosts file instead of Apple's proxy
+	// Safari Hardening: Disable "Hide IP Address" & Advanced Tracking Protection
+	// This specifically targets macOS Sonoma's new privacy features
 	safariCommands := [][]string{
 		{"defaults", "write", "com.apple.Safari", "PrivacyHideIPAddress", "-bool", "false"},
 		{"defaults", "write", "com.apple.Safari", "PrivacyHideIPAddressFromTrackers", "-bool", "false"},
 		{"defaults", "write", "com.apple.Safari", "CanaryPrivacyHideIPAddress", "-bool", "false"},
 		{"defaults", "write", "com.apple.Safari", "AdvancedTrackingProtectionStatus", "-int", "0"},
+		{"defaults", "write", "com.apple.Safari", "PrivacyAdvancedTrackingAndFingerprintingProtection", "-int", "0"},
+		{"defaults", "write", "com.apple.Safari.SandboxBroker", "DisablePrivateRelay", "-string", "true"},
 	}
 
 	for _, cmdStr := range safariCommands {
 		exec.Command(cmdStr[0], cmdStr[1:]...).Run()
 	}
 
-	// Force Safari and the OS to reload preferences
+	// Force Safari and its background "ghost" processes to die
+	// Sonoma uses multiple networking services that must be killed together
 	exec.Command("killall", "-HUP", "cfprefsd").Run()
-
-	// Force Safari to restart so it picks up the new "No Proxy" policy
 	exec.Command("killall", "Safari").Run()
+	exec.Command("killall", "com.apple.Safari.SafeBrowsing.Service").Run()
+	exec.Command("killall", "com.apple.WebKit.Networking").Run()
+	exec.Command("killall", "networkserviceproxy").Run()
 
-	log.Println("Applied Mac Browser Policies (Auto-Hardened Safari & DoH)")
+	// Start a background enforcement loop if not already running
+	startBackgroundEnforcement()
+
+	log.Println("Applied Mac Browser Policies (Sonoma Hardened)")
 	return nil
+}
+
+var (
+	enforcementStarted bool
+	ProtectionActive   bool
+)
+
+func startBackgroundEnforcement() {
+	ProtectionActive = true
+	if enforcementStarted {
+		return
+	}
+	enforcementStarted = true
+
+	go func() {
+		log.Println("Background Enforcement: Starting persistent interface lock...")
+		for {
+			time.Sleep(60 * time.Second)
+			if !ProtectionActive {
+				log.Println("Background Enforcement: Protection inactive, pausing loop.")
+				continue
+			}
+			HardenedInterfaces()
+		}
+	}()
+}
+
+// HardenedInterfaces scans all network services and locks them down
+func HardenedInterfaces() {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+
+	// List all services (Wi-Fi, Ethernet, VPNs, etc.)
+	output, _ := exec.Command("networksetup", "-listallnetworkservices").Output()
+	services := strings.Split(string(output), "\n")
+
+	for _, service := range services {
+		cleanService := strings.TrimSpace(service)
+		// Skip empty lines or services with '*' (disabled/special)
+		if cleanService == "" || strings.Contains(cleanService, "*") {
+			continue
+		}
+
+		// 1. Force DNS to Cloudflare Family (Blocks Gambling/Malware at network level)
+		exec.Command("networksetup", "-setdnsservers", cleanService, "1.1.1.3", "1.0.0.3", "2606:4700:4700::1113").Run()
+
+		// 2. Disable Tracker Blocking (which is actually an Apple Proxy)
+		exec.Command("networksetup", "-settrackerblocking", cleanService, "off").Run()
+
+		// 3. Disable Proxy Auto-Config unless our app set it (safety first)
+		// networksetup -setautoproxystate "$service" off
+	}
 }
 
 func cleanupMacPolicies() error {
